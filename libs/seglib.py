@@ -666,3 +666,48 @@ def promote_regions_from_json_file( filename: Path ):
         return region_list
 
 
+def dilate_polygons( segmentation_dict: dict, patience=100, centerline_offset_ratio=0.0 ) -> dict:
+    """Dilate the line strips from their baseline skeleton, while checking for overlaps.
+    By default, the dilation constructs strips of ever increasing thickness, while keeping
+    the baseline fixed; if the input dictionary does not contain a 'baseline' attribute or
+    the centerline_offset_ratio parameter is set, the 'centerline' is used instead.
+
+    Args:
+        segmentation_dict (dict): segmentation dictionary, where each line stores the
+            the centerline and/or the baseline and, for better outcomes, the x-height.
+        patience (int): the dilation loops stops after <patience> iterations produced
+            no change to the line intersections; this parameter also works as a safeguard
+            for aberrant cases (just a couple of lines in the file, far apart from each other):
+            since the dilation does not result in any topological change, the lines are returned
+            in their original shape.
+        offset_ratio (float): offset of the polygon axes with respect to their centerlines,
+            as a ratio of the line's x-height (not used if baselines are the reference).
+
+    Returns:
+        dict: segmentation label with original x-heights and updated polygons.
+    """
+    # get line references
+    if 'regions' not in segmentation_dict or len(segmentation_dict['regions']) == 0:
+        return segmentation_dict
+    segmentation_dict = copy.deepcopy( segmentation_dict )
+
+    lines = list([ l for r in segmentation_dict['regions'] if 'lines' in r for l in r['lines'] ])
+    if not lines:
+        return segmentation_dict
+
+    line_attribute = 'baseline'
+    if False in [ 'baseline' in l for l in lines ] or centerline_offset_ratio > 0:
+        if False in [ 'centerline' in l for l in lines ]:
+            print("Every line dictionary must contain either a 'baseline' or 'centerline' attribute!. Abort.")
+            return {}
+        line_attribute = 'centerline'
+
+    sorted_lines = sorted(lines, key=lambda l: np.array(l[line_attribute])[:,1].mean() )
+    line_heights = list([ l['x-height'] for l in sorted_lines ])
+
+    dilated_strips, _ = polygon_utils.dilate_line_strips(  list([ np.array(sl[line_attribute]) for sl in sorted_lines ]), line_heights, line_attribute )
+    for k in range(len(sorted_lines)):
+        sorted_lines[k]['coords'] = dilated_strips[k].tolist()
+
+    return segmentation_dict
+

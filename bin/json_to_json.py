@@ -46,6 +46,7 @@ p = {
     'file_paths': FargvPositional(default=[], description="Input file (JSON)."),
     'out': FargvChoice(['','auto'], description="Set to 'auto' for output to filename <input stem>.<output_suffix>; leave empty for standard output."),
     'line_height_factor': (1.0, "Factor to be applied to the original line strip height."),
+    'dilate_polygons': (False, "If True, increase line polygons thickness to the maximum value that does not cause overlaps."),
     'input_suffix': ('.htr.pred.json', "Input file suffix."),
     'output_suffix': '.json',
     'overwrite_existing': (False, "Overwrite an existing output file."),
@@ -81,7 +82,7 @@ if __name__ == '__main__':
             if 'lines' in segdict:
                 segdict = sgf.segdict_sink_lines( segdict )
 
-            line_dicts= sgf.line_dicts_from_segmentation_dict( segdict )
+            line_dicts= sgf.line_dicts_from_segmentation_dict( segdict, by_reference=True )
 
             # at most one of the two suffixes must be set
             if bool(args.inject_htr_suffix) != bool(args.inject_segmentation_suffix):
@@ -92,17 +93,17 @@ if __name__ == '__main__':
 
                     # check number of regions and lines
                     if len(segdict['regions']) != len(injection_dict['regions']):
-                        print("Region counts in the two files do not seem to match. Please do a manual check.")
+                        print(f"Region counts in the two files {json_path.name} and {injection_path.name} do not seem to match. Please do a manual check.")
                         sys.exit()
                     injection_lines = sgf.line_dicts_from_segmentation_dict( injection_dict )
                     if len(line_dicts) != len(injection_lines):
-                        print("Line counts in the two files do not seem to match. Please do a manual check.")
+                        print(f"Line counts in the two files {json_path.name} and {injection_path.name} do not seem to match. Please do a manual check.")
                         sys.exit()
                     # check ids
                     zip_lines = list(zip(line_dicts, injection_lines))
                     if not all([ l1['id']==l2['id'] for (l1, l2) in zip_lines ]):
                         if not args.force:
-                            answer=input("Line ids in the two files do not match. Do you want to continue? [yN] ")
+                            answer=input(f"Line ids in the two files {json_path.name} and {injection_path.name} do not match. Do you want to continue? [yN] ")
                             if answer!='' and (answer!='y' and answer!='yes'):
                                 sys.exit()
                     # inject line data
@@ -133,10 +134,12 @@ if __name__ == '__main__':
                         del line['text']
 
             # expand polygons
-            if args.line_height_factor != 1.0:
+            if not args.dilate_polygons and args.line_height_factor != 1.0:
                 line_polygons = seglib.line_polygons_from_segmentation_dict( segdict, factor=args.line_height_factor )
                 for polyg, line in zip( line_polygons, line_dicts ):
                     line['coords']=polyg
+            else:
+                args.line_height_factor=1.0
 
             # insert metadata at the top
             regions = segdict['regions']
@@ -149,6 +152,9 @@ if __name__ == '__main__':
                 segdict['metadata']['comments']=args.comment
             segdict['regions']=regions
 
+            if args.dilate_polygons:
+                segdict = seglib.dilate_polygons( segdict, patience=50)
+
             segdict_str = json.dumps( segdict, indent=2 )
             if not args.out:
                 print( segdict_str )
@@ -159,7 +165,7 @@ if __name__ == '__main__':
                 if not re.search( r'{}$'.format(args.input_suffix), json_path.name):
                     logger.warning(f"Input file path '{json_path.name}' does not match input suffix '{args.input_suffix}': output aborted.")
                     continue
-                out_path = re.sub(r'{}$'.format( args.input_suffix ), args.output_suffix, json_path )
+                out_path = re.sub(r'{}$'.format( args.input_suffix ), args.output_suffix, str(json_path) )
             logger.debug(f"Output file = {out_path}")
 
             if not args.overwrite_existing and Path(out_path).exists():
