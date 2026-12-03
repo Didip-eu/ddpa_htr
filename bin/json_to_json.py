@@ -88,44 +88,55 @@ if __name__ == '__main__':
             if bool(args.inject_htr_suffix) != bool(args.inject_segmentation_suffix):
 
                 injection_path = Path(file_path.replace(args.input_suffix, args.inject_htr_suffix)) if args.inject_htr_suffix else Path(file_path.replace( args.input_suffix, args.inject_segmentation_suffix))
-                with open( injection_path ) as injection_if:
+                try:
+                    injection_if = open( injection_path )
+                except FileNotFoundError as fnf_err:
+                    logger.warning(f"{fnf_err}")
+                    continue
+                try:
                     injection_dict = json.load( injection_if )
+                except json.JSONDecodeError as json_err:
+                    logger.warning(f"Could not parse JSON file: {json_err}")
+                    continue
+                finally:
+                    injection_if.close()
 
-                    # check number of regions and lines
-                    if len(segdict['regions']) != len(injection_dict['regions']):
-                        print(f"Region counts in the two files {json_path.name} and {injection_path.name} do not seem to match. Please do a manual check.")
-                        sys.exit()
-                    injection_lines = sgf.line_dicts_from_segmentation_dict( injection_dict )
-                    if len(line_dicts) != len(injection_lines):
-                        print(f"Line counts in the two files {json_path.name} and {injection_path.name} do not seem to match. Please do a manual check.")
-                        sys.exit()
-                    # check ids
-                    zip_lines = list(zip(line_dicts, injection_lines))
-                    if not all([ l1['id']==l2['id'] for (l1, l2) in zip_lines ]):
+
+                # check number of regions and lines
+                if len(segdict['regions']) != len(injection_dict['regions']):
+                    print(f"Region counts in the two files {json_path.name} and {injection_path.name} do not seem to match. Please do a manual check.")
+                    sys.exit()
+                injection_lines = sgf.line_dicts_from_segmentation_dict( injection_dict )
+                if len(line_dicts) != len(injection_lines):
+                    print(f"Line counts in the two files {json_path.name} and {injection_path.name} do not seem to match. Please do a manual check.")
+                    sys.exit()
+                # check ids
+                zip_lines = list(zip(line_dicts, injection_lines))
+                if not all([ l1['id']==l2['id'] for (l1, l2) in zip_lines ]):
+                    if not args.force:
+                        answer=input(f"Line ids in the two files {json_path.name} and {injection_path.name} do not match. Do you want to continue? [yN] ")
+                        if answer!='' and (answer!='y' and answer!='yes'):
+                            sys.exit()
+                # inject line data
+                for l1, l2 in zip_lines:
+                    if args.inject_htr_suffix:
+                        if 'text' in l2:
+                            l1['text'] = l2['text']
+                    elif args.inject_segmentation_suffix:
+                        for k in ('coords', 'baseline', 'centerline'):
+                            if k in l2:
+                                l1[k] = l2[k]
+                # inject region data
+                if args.inject_segmentation_suffix:
+                    zip_regions = list(zip(segdict['regions'], injection_dict['regions']))
+                    if not all([ r1['id']==r2['id'] for (r1, r2) in zip_regions ]):
                         if not args.force:
-                            answer=input(f"Line ids in the two files {json_path.name} and {injection_path.name} do not match. Do you want to continue? [yN] ")
+                            answer=input("Regions ids in the two files do not match. Do you want to continue? [yN] ")
                             if answer!='' and (answer!='y' and answer!='yes'):
                                 sys.exit()
-                    # inject line data
-                    for l1, l2 in zip_lines:
-                        if args.inject_htr_suffix:
-                            if 'text' in l2:
-                                l1['text'] = l2['text']
-                        elif args.inject_segmentation_suffix:
-                            for k in ('coords', 'baseline', 'centerline'):
-                                if k in l2:
-                                    l1[k] = l2[k]
-                    # inject region data
-                    if args.inject_segmentation_suffix:
-                        zip_regions = list(zip(segdict['regions'], injection_dict['regions']))
-                        if not all([ r1['id']==r2['id'] for (r1, r2) in zip_regions ]):
-                            if not args.force:
-                                answer=input("Regions ids in the two files do not match. Do you want to continue? [yN] ")
-                                if answer!='' and (answer!='y' and answer!='yes'):
-                                    sys.exit()
-                        for r1, r2 in zip_regions:
-                            if 'coords' in r2:
-                                r1['coords'] = r2['coords']
+                    for r1, r2 in zip_regions:
+                        if 'coords' in r2:
+                            r1['coords'] = r2['coords']
 
             # remove transcriptions
             if not args.inject_htr_suffix and args.drop_transcription:
