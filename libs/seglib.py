@@ -666,7 +666,7 @@ def promote_regions_from_json_file( filename: Path ):
         return region_list
 
 
-def dilate_polygons( segmentation_dict: dict, patience=100, centerline_offset_ratio=0.0 ) -> dict:
+def dilate_polygons( segmentation_dict: dict, patience=100, centerline_offset_ratio=0.0, default_line_height=4 ) -> dict:
     """Dilate the line strips from their baseline skeleton, while checking for overlaps.
     By default, the dilation constructs strips of ever increasing thickness, while keeping
     the baseline fixed; if the input dictionary does not contain a 'baseline' attribute or
@@ -682,6 +682,8 @@ def dilate_polygons( segmentation_dict: dict, patience=100, centerline_offset_ra
             in their original shape.
         offset_ratio (float): offset of the polygon axes with respect to their centerlines,
             as a ratio of the line's x-height (not used if baselines are the reference).
+        default_line_height (int): pixel value of the default line height to start the 
+            dilation from, in case the data do not store the x-height.
 
     Returns:
         dict: segmentation label with original x-heights and updated polygons.
@@ -703,7 +705,7 @@ def dilate_polygons( segmentation_dict: dict, patience=100, centerline_offset_ra
         line_attribute = 'centerline'
 
     sorted_lines = sorted(lines, key=lambda l: np.array(l[line_attribute])[:,1].mean() )
-    line_heights = list([ l['x-height'] for l in sorted_lines ])
+    line_heights = list([ (l['x-height'] if 'x-height' in l else default_line_height) for l in sorted_lines ])
 
     dilated_strips, _ = polygon_utils.dilate_line_strips(  list([ np.array(sl[line_attribute]) for sl in sorted_lines ]), line_heights, line_attribute )
     for k in range(len(sorted_lines)):
