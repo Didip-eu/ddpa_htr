@@ -82,12 +82,13 @@ if __name__ == '__main__':
             if 'lines' in segdict:
                 segdict = sgf.segdict_sink_lines( segdict )
 
-            line_dicts= sgf.line_dicts_from_segmentation_dict( segdict, by_reference=True )
+            line_dicts= sgf.line_dicts_from_segmentation_dict( segdict, by_reference=True, sorted_by_region=True )
 
             # at most one of the two suffixes must be set
             if bool(args.inject_htr_suffix) != bool(args.inject_segmentation_suffix):
 
                 injection_path = Path(file_path.replace(args.input_suffix, args.inject_htr_suffix)) if args.inject_htr_suffix else Path(file_path.replace( args.input_suffix, args.inject_segmentation_suffix))
+                logger.info(f"injection_path={injection_path}")
                 try:
                     injection_if = open( injection_path )
                 except FileNotFoundError as fnf_err:
@@ -106,12 +107,13 @@ if __name__ == '__main__':
                 if len(segdict['regions']) != len(injection_dict['regions']):
                     print(f"Region counts in the two files {json_path.name} and {injection_path.name} do not seem to match. Please do a manual check.")
                     sys.exit()
-                injection_lines = sgf.line_dicts_from_segmentation_dict( injection_dict )
+
+                injection_lines = sgf.line_dicts_from_segmentation_dict( injection_dict, sorted_by_region=True)
                 if len(line_dicts) != len(injection_lines):
                     print(f"Line counts in the two files {json_path.name} and {injection_path.name} do not seem to match. Please do a manual check.")
                     sys.exit()
-                # check ids
-                zip_lines = list(zip(line_dicts, injection_lines))
+
+                zip_lines = list(zip( line_dicts, injection_lines ))
                 if not all([ l1['id']==l2['id'] for (l1, l2) in zip_lines ]):
                     if not args.force:
                         answer=input(f"Line ids in the two files {json_path.name} and {injection_path.name} do not match. Do you want to continue? [yN] ")
